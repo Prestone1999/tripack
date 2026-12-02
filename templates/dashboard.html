@@ -1,0 +1,112 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>TripPack {{ 'admin' if admin else 'business' }}</title><link rel=icon href="{{ url_for('static', filename='img/icon.svg') }}">
+<link rel=stylesheet href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel=stylesheet href="{{ url_for('static', filename='css/dashboard.css') }}">
+<header class=top><div class=brand><img src="{{ url_for('static', filename='img/icon.svg') }}" width=30 height=30 alt=""> TripPack <small>{{ 'Admin' if admin else op.name }}</small></div>
+<div class="hdr-actions"><a class="btn sm ghost" href="/">View app</a><form method=post action="{{ url_for('logout') }}"><button class="btn sm ghost">Log out</button></form></div></header>
+<nav class=tabs>{% for k,l in tabs %}<a href="{{ url_for(page, tab=k) }}" class="{{ 'on' if k==tab }}">{{ l }}</a>{% endfor %}</nav>
+{% if not admin %}<div class=helpbar><b>Need help?</b> {% if help.wa_url %}<a class="btn sm alt" href="{{ help.wa_url }}" target=_blank rel=noopener>WhatsApp the admin</a>{% endif %}{% if help.tel %}<a class="btn sm" href="tel:{{ help.tel }}">Call</a>{% endif %}{% if not help.wa_url and not help.tel %}<span class=note>The admin has not added a help number yet.</span>{% endif %}</div>{% endif %}
+<main>
+{% if msg %}<div class="flash {{ 'bad' if msg.startswith('!') else 'good' }}" role=status>{{ msg.lstrip('!') }}</div>{% endif %}
+
+{% if tab=='places' %}
+<div class=stats><div class=stat><b>{{ places|length }}</b><span>Places</span></div><div class=stat><b>{{ places|sum(attribute='views') }}</b><span>Views</span></div>
+<div class=stat><b>{{ places|sum(attribute='websites') }}</b><span>Website taps</span></div><div class=stat><b>{{ places|sum(attribute='calls') }}</b><span>Calls</span></div></div>
+<div class=card><div class=row><h2>{{ 'All places' if admin else 'Your places' }}</h2><a class="btn alt" href="{{ url_for(page, tab='form') }}">+ Add place</a></div>
+{% if places %}<div class=scroll><table><tr><th>Place{% if admin %}<th>Owner{% endif %}<th class=hs>Views<th class=hs>Web<th class=hs>Calls<th class=hs>Maps<th class=hs>Audio<th></tr>
+{% for r in places %}<tr><td><b>{{ r.name }}</b>{% if r.featured %}<span class=badge>Featured</span>{% endif %}<br><span class=note>{{ r.category }}</span><br><span class="note ms">{{ r.views }} views · {{ r.websites }} web taps</span>
+{% if admin %}<td>{{ r.owner or '-' }}{% endif %}<td class=hs>{{ r.views }}<td class=hs>{{ r.websites }}<td class=hs>{{ r.calls }}<td class=hs>{{ r.directions }}<td class=hs>{{ r.audio }}
+<td class="nowrap"><a class="btn sm" href="{{ url_for(page, edit=r.id) }}">Edit</a>
+<form method=post class=inline action="{{ url_for('delete_place' if admin else 'biz_delete_place', pid=r.id) }}" data-confirm="{{ 'Delete ' ~ r.name ~ ' with its photos and audio?' }}"><button class="btn sm danger">Delete</button></form></tr>{% endfor %}</table></div>
+{% else %}<div class=empty>{{ 'No places yet.' if admin else 'You have no places yet. Tap + Add place to create your first listing.' }}</div>{% endif %}</div>
+
+{% elif tab=='form' %}
+<div class=card><h2>{{ ('Edit ' ~ p.name) if p else 'Add a place' }}</h2>
+{% if not dests %}<div class=empty>{{ 'Add a destination first (Destinations tab).' if admin else 'No destinations exist yet. Ask the admin to add one.' }}</div>{% else %}
+<form method=post action="{{ url_for('save_place' if admin else 'biz_save') }}"><input type=hidden name=id value="{{ p.id if p else '' }}"><div class=grid>
+<label>Name<input name=name required maxlength=200 value="{{ p.name if p else '' }}"></label>
+<label>Category<select name=category>{% for c in cats %}<option {{ 'selected' if p and p.category==c }}>{{ c }}</option>{% endfor %}</select></label>
+<label>Destination<select name=destination id=dest>{% for d in dests %}<option value="{{ d.slug }}" data-lat="{{ d.lat }}" data-lng="{{ d.lng }}" {{ 'selected' if p and p.destination==d.slug }}>{{ d.name }}</option>{% endfor %}</select></label>
+<label>Phone <span>(optional)</span><input name=phone value="{{ p.phone if p else '' }}"></label>
+<label class=full>Description<textarea name=description rows=3>{{ p.description if p else '' }}</textarea></label>
+<label>Opening hours<input name=hours placeholder="e.g. 08:00-17:00" value="{{ p.hours if p else '' }}"></label>
+<label>Entry fee or price<input name=fee value="{{ p.fee if p else '' }}"></label>
+<label class=full>Tips for visitors<textarea name=tips rows=2>{{ p.tips if p else '' }}</textarea></label>
+<label class=full>Website <span>(visitors tap this to book)</span><input name=website placeholder="www.mylodge.com" value="{{ p.website if p else '' }}"></label>
+<div class=full><b class="lbl">Location</b> <span class=note>Tap the map to place the pin, or use your current location.</span>
+<div id=pick class=map></div>
+<div class=grid><label>Latitude<input name=lat id=lat required value="{{ p.lat if p else '' }}"></label><label>Longitude<input name=lng id=lng required value="{{ p.lng if p else '' }}"></label></div>
+<button type=button class="btn alt sm" id=here>Use my current location</button><br><br></div>
+{% if admin %}<label class=full><input type=checkbox name=featured {{ 'checked' if p and p.featured }}> Featured (shown first with a badge)</label>
+<label class=full>Owner account<select name=owner_id><option value="">None (admin only)</option>{% for o in ops %}<option value="{{ o.id }}" {{ 'selected' if p and p.owner_id==o.id }}>{{ o.name }}</option>{% endfor %}</select></label>{% endif %}
+</div><div class="row start"><button class=btn>Save place</button><a class="btn line" href="{{ url_for(page) }}">Cancel</a></div></form>
+{% if not p %}<p class=note>After saving, you can add photos and audio guides.</p>{% endif %}{% endif %}</div>
+{% if p %}<div class=card><h2>Photos</h2><p class=note>Up to 8 photos (JPG, PNG or WebP). The first one is the cover photo.</p>
+{% if images %}<div class=photos>{% for i in images %}<figure><img src="/media/{{ i.file }}" alt=""><form method=post action="{{ url_for('del_image' if admin else 'biz_del_image', iid=i.id) }}"><button class="btn sm danger">Delete</button></form></figure>{% endfor %}</div>{% endif %}
+<form method=post enctype=multipart/form-data action="{{ url_for('add_image' if admin else 'biz_image') }}"><input type=hidden name=place_id value="{{ p.id }}"><label><input type=file name=file accept="image/jpeg,image/png,image/webp" required></label><button class="btn alt">Upload photo</button></form></div>
+<div class=card><h2>Audio guides</h2><p class=note>Short recordings in English or a local language. Record one here or upload a file (mp3, m4a, ogg, wav or webm).</p>
+{% for a in audio %}<div class=item><b>{{ a.lang }}</b><audio class=player controls preload=none src="/media/{{ a.file }}"></audio>
+<form method=post action="{{ url_for('del_audio' if admin else 'biz_del_audio', aid=a.id) }}"><button class="btn sm danger">Delete</button></form></div>{% endfor %}
+<form method=post enctype=multipart/form-data action="{{ url_for('add_audio' if admin else 'biz_audio') }}" class="mt-sm"><input type=hidden name=place_id value="{{ p.id }}">
+<label>Language<input name=lang placeholder="English, Tonga, Bemba..."></label><div class=recorder id=recorder hidden>
+<div class=rec-head><b>Record audio</b><span class=rec-time id=rec-time>0:00</span></div>
+<div class=rec-btns><button type=button class="btn sm" id=rec-start>&#9679; Record</button><button type=button class="btn sm danger" id=rec-stop hidden>&#9632; Stop</button><button type=button class="btn sm line" id=rec-discard hidden>Discard</button></div>
+<audio class=player id=rec-preview controls hidden></audio>
+<p class=note id=rec-msg>Tap Record, speak, then Stop. Check the playback and press Upload audio to save it.</p>
+</div>
+<label id=file-label>Or upload a file<input type=file name=file id=audio-file accept=".mp3,.m4a,.ogg,.wav,.webm" required></label><button class="btn alt">Upload audio</button></form>
+</div>{% endif %}
+
+{% elif tab=='destinations' and admin %}
+<div class=card><h2>Destinations</h2>
+{% for d in dests %}<div class="row item"><div><b>{{ d.name }}</b><br><span class=note>{{ d.n }} place{{ '' if d.n==1 else 's' }}</span></div>
+<form method=post action="{{ url_for('del_dest', slug=d.slug) }}" data-confirm="{{ 'Delete ' ~ d.name ~ ' and ALL ' ~ d.n ~ ' places in it, with their photos and audio? This cannot be undone.' }}"><button class="btn sm danger">Delete</button></form></div>
+{% else %}<div class=empty>No destinations yet.</div>{% endfor %}</div>
+<div class=card><h2>Add a destination</h2><form method=post action="{{ url_for('add_dest') }}"><div class=grid>
+<label class=full>Name<input name=name required placeholder="e.g. South Luangwa"></label><label>Centre latitude<input name=lat required placeholder="-13.0"></label><label>Centre longitude<input name=lng required placeholder="31.7"></label></div>
+<p class=note>Tip: in Google Maps, press and hold on the town. The two numbers shown are the latitude and longitude.</p><button class=btn>Add destination</button></form></div>
+
+{% elif tab=='operators' and admin %}
+<div class=card><h2>Add an operator account</h2><p class=note>Give each lodge or tour operator a login. They can add and manage their own places.</p>
+<form method=post action="{{ url_for('add_op') }}"><div class=grid><label class=full>Business name<input name=name required></label>
+<label>Username<input name=username required autocomplete=off></label><label>Password <span>(at least 6)</span><input name=password type=password minlength=6 required autocomplete=new-password></label></div><button class=btn>Create operator</button></form></div>
+<div class=card><h2>Operators</h2>{% for o in ops %}<div class="row item"><div><b>{{ o.name }}</b><br><span class=note>Username: {{ o.username }}</span></div>
+<form method=post action="{{ url_for('reset_op', oid=o.id) }}" class="reset-form"><input name=password type=password placeholder="New password" minlength=6 required autocomplete=new-password><button class="btn sm">Reset</button></form></div>
+{% else %}<div class=empty>No operators yet.</div>{% endfor %}<p class=note>After a reset, send the new password to the operator. Their old password stops working.</p></div>
+
+{% elif tab=='emergency' and admin %}
+<div class=card><h2>Emergency contacts</h2>{% for e in emerg %}<div class="row item"><div><b>{{ e.label }}</b> {{ e.phone }}<br><span class=note>{{ e.destination }}{{ ' - ' ~ e.note if e.note }}</span></div>
+<form method=post action="{{ url_for('del_emerg', eid=e.id) }}"><button class="btn sm danger">Delete</button></form></div>{% else %}<div class=empty>None yet.</div>{% endfor %}</div>
+<div class=card><h2>Add a contact</h2><form method=post action="{{ url_for('add_emerg') }}"><div class=grid>
+<label>Destination<select name=destination>{% for d in dests %}<option value="{{ d.slug }}">{{ d.name }}</option>{% endfor %}</select></label><label>Label<input name=label required placeholder="Police, Hospital..."></label>
+<label>Phone<input name=phone></label><label>Note<input name=note></label></div><button class=btn>Add contact</button></form></div>
+
+{% elif tab=='alerts' and admin %}
+<div class=card><h2>Seasonal alerts</h2><p class=note>Notices visitors see in the app, for example “Falls at peak flow”. They show only between the dates you choose, even offline.</p>
+{% for a in alerts %}<div class=item><b>{{ a.title }}</b> <span class=badge>{{ 'Warning' if a.level=='warning' else 'Info' }}</span><br>{{ a.message }}<br>
+<span class=note>{{ a.dname }}{% if a.pname %} · {{ a.pname }}{% endif %} · {{ a.start_date }} to {{ a.end_date }}{% if a.yearly %} · repeats every year{% endif %}</span>
+<form method=post action="{{ url_for('del_alert', aid=a.id) }}" data-confirm="Delete this alert?"><button class="btn sm danger">Delete</button></form></div>{% else %}<div class=empty>No alerts yet.</div>{% endfor %}</div>
+<div class=card><h2>Add an alert</h2>{% if not dests %}<div class=empty>Add a destination first.</div>{% else %}
+<form method=post action="{{ url_for('add_alert') }}"><div class=grid>
+<label>Destination<select name=destination>{% for d in dests %}<option value="{{ d.slug }}">{{ d.name }}</option>{% endfor %}</select></label>
+<label>Applies to<select name=place_id><option value="">Whole destination</option>{% for x in all_places %}<option value="{{ x.id }}">{{ x.name }} ({{ x.destination }})</option>{% endfor %}</select></label>
+<label class=full>Title<input name=title maxlength=100 required placeholder="Victoria Falls at peak flow"></label>
+<label class=full>Message<textarea name=message rows=2 maxlength=400 required placeholder="Expect heavy spray. Bring a raincoat and keep your phone in a waterproof bag."></textarea></label>
+<label>Type<select name=level><option value=info>Info</option><option value=warning>Warning</option></select></label>
+<label><input type=checkbox name=yearly> Repeats every year <span>(the year in the dates is ignored)</span></label>
+<label>Starts<input type=date name=start required></label><label>Ends<input type=date name=end required></label></div>
+<button class=btn>Add alert</button></form>{% endif %}</div>
+
+{% elif tab=='settings' and admin %}
+<div class=card><h2>Help line for operators</h2><p class=note>Shown on every operator page and on their login page. Use the country code with no + or spaces, for example 260971234567.</p>
+<form method=post action="{{ url_for('save_help') }}"><div class=grid><label>WhatsApp number<input name=wa value="{{ s_wa }}"></label><label>Phone for calls <span>(optional)</span><input name=phone value="{{ s_phone }}"></label></div><button class=btn>Save help line</button></form></div>
+
+{% elif tab=='account' and not admin %}
+<div class=card><h2>Change your password</h2><form method=post action="{{ url_for('biz_password') }}"><div class=grid>
+<label class=full>Current password<input name=current type=password autocomplete=current-password required></label>
+<label>New password <span>(at least 6)</span><input name=new type=password minlength=6 autocomplete=new-password required></label><label>Repeat new password<input name=confirm type=password minlength=6 autocomplete=new-password required></label></div>
+<button class=btn>Change password</button></form></div>
+{% endif %}
+</main>
+{% if tab=='form' %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>

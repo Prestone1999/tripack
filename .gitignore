@@ -1,0 +1,16 @@
+# Local database
+*.db
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local environment variables (keep the example template)
+.env
+.env.*
+!.env.example
+
+# User-uploaded media
+uploads/

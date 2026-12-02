@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>TripPack login</title>
+<link rel=stylesheet href="{{ url_for('static', filename='css/login.css') }}">
+<form method=post><img class=logo src="{{ url_for('static', filename='img/icon.svg') }}" width=52 height=52 alt=""><h1 class=title>TripPack {{ 'admin' if role=='admin' else 'business' }} login</h1>{% if err %}<p class=err role=alert>{{ err }}</p>{% endif %}
+<label>Username<input name=username autocomplete=username required autofocus></label>
+<label>Password<input name=password type=password autocomplete=current-password required></label>
+<button>Log in</button>
+{% if help %}<p>Forgot your password? {% if help.wa_url %}<a href="{{ help.wa_url }}" target=_blank rel=noopener>WhatsApp the admin</a>{% endif %}{% if help.tel %} · <a href="tel:{{ help.tel }}">Call the admin</a>{% endif %}{% if not help.wa_url and not help.tel %}Ask the admin to reset it.{% endif %}</p>{% endif %}
+<p><a href="/">Back to the app</a></p></form>

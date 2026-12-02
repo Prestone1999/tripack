@@ -1,0 +1,63 @@
+/* TripPack login page styles */
+body {
+  font: 16px system-ui;
+  background: #eaf2f0;
+  color: #14221f;
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+form {
+  background: #fff;
+  padding: 1.5rem;
+  border-radius: 12px;
+  width: min(92vw,340px);
+  box-shadow: 0 2px 12px #0002;
+}
+
+h1 {
+  font-size: 1.3rem;
+  margin: 0 0 1rem;
+}
+
+input {
+  width: 100%;
+  padding: .65rem;
+  margin: .25rem 0 .9rem;
+  font: inherit;
+  box-sizing: border-box;
+  border: 1px solid #c9b98f;
+  border-radius: 8px;
+}
+
+button {
+  width: 100%;
+  padding: .7rem;
+  background: #0f3d3e;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.err {
+  color: #a33;
+  margin: 0 0 .8rem;
+}
+
+a {
+  color: #0f3d3e;
+}
+
+.logo {
+  display: block;
+  margin: 0 auto .5rem;
+}
+
+.title {
+  text-align: center;
+}

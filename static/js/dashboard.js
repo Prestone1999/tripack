@@ -102,3 +102,6 @@ document.addEventListener("submit", function (e) {
     discardB.onclick = function () { reset(); startB.textContent = '\u25CF Record'; msg.textContent = 'Recording discarded.'; };
     fileInput.addEventListener('change', function () { if (fileInput.files.length && !url) msg.textContent = 'File chosen. Press Upload audio to save it.'; });
 })();
+
+// Weekly report: print / save as PDF
+document.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });

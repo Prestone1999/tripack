@@ -57,6 +57,25 @@
 <label id=file-label>Or upload a file<input type=file name=file id=audio-file accept=".mp3,.m4a,.ogg,.wav,.webm" required></label><button class="btn alt">Upload audio</button></form>
 </div>{% endif %}
 
+{% elif tab=='report' and report %}
+<div class=card id=report><div class="row start"><div><h2>Weekly report</h2><span class=note>{{ report.start.strftime('%a %d %b') }} to {{ report.end.strftime('%a %d %b %Y') }}{{ ' (this week)' if report.is_current }}{{ '' if admin else ' · your places only' }}</span></div>
+<div class=rep-actions><a class="btn sm line" href="{{ url_for(page, tab='report', week=report.prev.isoformat()) }}">&larr; Previous</a>{% if not report.is_current %}<a class="btn sm line" href="{{ url_for(page, tab='report') }}">This week</a><a class="btn sm line" href="{{ url_for(page, tab='report', week=report.next.isoformat()) }}">Next &rarr;</a>{% endif %}
+<a class="btn sm alt" href="{{ url_for('report_csv_admin' if admin else 'report_csv_biz', week=report.start.isoformat()) }}">Download CSV</a><button type=button class="btn sm" data-print>Print / PDF</button></div></div>
+<div class=rep-grid>{% for t in report.totals %}<div class=rep-stat><span>{{ t.label }}</span><b>{{ t.now }}</b>
+<em class="{{ 'up' if t.change=='new' or (t.change is not none and t.change>0) else 'down' if t.change is not none and t.change<0 else '' }}">{% if t.change is none %}no activity{% elif t.change=='new' %}new this week{% elif t.change>0 %}&#9650; {{ t.change }}% vs last week{% elif t.change<0 %}&#9660; {{ -t.change }}% vs last week{% else %}same as last week{% endif %}</em></div>{% endfor %}</div></div>
+
+<div class=card><h2>Summary</h2><ul class=rep-sum>
+<li><b>{{ report.all }}</b> visitor actions in total{% if report.all_change=='new' %} (none the week before){% elif report.all_change is not none %}, {{ 'up' if report.all_change>=0 else 'down' }} {{ report.all_change|abs }}% from {{ report.all_prev }} the week before{% endif %}.</li>
+{% if report.top %}<li>Most viewed: <b>{{ report.top.name }}</b> with {{ report.top.view }} view{{ '' if report.top.view==1 else 's' }}.</li>{% else %}<li>No place was viewed this week.</li>{% endif %}
+<li>{{ report.active }} of {{ report.rows|length }} place{{ '' if report.rows|length==1 else 's' }} had activity.{% if report.quiet and report.active %} No activity: {{ report.quiet|map(attribute='name')|join(', ') }}.{% endif %}</li></ul></div>
+
+<div class=card><h2>Day by day</h2><div class=rep-days>{% for x in report.days %}<div class=rep-day><span class=n>{{ x.views + x.actions }}</span><div class=bar><i style="height:{{ x.h }}%"></i></div><span class=d>{{ x.date.strftime('%a') }}<br>{{ x.date.strftime('%d') }}</span></div>{% endfor %}</div>
+<p class=note>Bars show all visitor actions per day (views, website taps, calls, directions and audio plays).</p></div>
+
+<div class=card><h2>By place</h2>{% if report.rows %}<div class=scroll><table><tr><th>Place<th class=hs>Views<th class=hs>Web<th class=hs>Calls<th class=hs>Maps<th class=hs>Audio<th class=hs>Total</tr>
+{% for r in report.rows %}<tr><td><b>{{ r.name }}</b><td class=hs>{{ r.view }}<td class=hs>{{ r.website }}<td class=hs>{{ r.call }}<td class=hs>{{ r.directions }}<td class=hs>{{ r.audio }}<td class=hs><b>{{ r.total }}</b></tr>{% endfor %}</table></div>
+{% else %}<div class=empty>No places yet.</div>{% endif %}</div>
+
 {% elif tab=='destinations' and admin %}
 <div class=card><h2>Destinations</h2>
 {% for d in dests %}<div class="row item"><div><b>{{ d.name }}</b><br><span class=note>{{ d.n }} place{{ '' if d.n==1 else 's' }}</span></div>

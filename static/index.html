@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3d3e"><link rel="manifest" href="/static/manifest.json">
+<title>TripPack</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --deep:#0f3d3e;
+  --mist:#eaf2f0;
+  --ochre:#e0a82e;
+  --ink:#14221f;
+  --sand:#c9b98f;
+  --card:#fff;
+  --muted:#4d605b
+}
+@media(prefers-color-scheme:dark){
+  :root{--mist:#0c1b1b;
+    --ink:#e6efec;
+    --card:#14292a;
+    --muted:#a3b8b3}
+  }
+
+*{box-sizing:border-box}
+html,body{
+  margin:0;
+  height:100%;
+}
+body{font:16px/1.5 Georgia,"Times New Roman",serif;
+background:var(--mist);
+color:var(--ink);
+display:flex;
+flex-direction:column;
+}
+
+header{background:var(--deep);
+  color:#fff;
+  padding:calc(.7rem + env(safe-area-inset-top)) 1rem .7rem}
+header h1{margin:0;
+  font-size:1.3rem;
+  letter-spacing:.02em}
+
+#status{font:13px system-ui;
+  opacity:.9;margin-top:.15rem}
+
+main{flex:1;overflow:auto;
+  padding:1rem;
+  max-width:720px;
+  width:100%;margin:0 auto}
+
+nav{display:flex;
+  background:var(--deep);
+  padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;
+  background:none;
+  border:0;color:#cfe0dc;
+  padding:.8rem 0;
+  font:600 14px system-ui}
+
+
+nav button[aria-selected=true]{color:var(--ochre);box-shadow:inset 0 3px var(--ochre)}
+
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
+.row{display:flex;gap:.5rem;margin-bottom:.8rem}
+input,select{flex:1;
+  padding:.6rem;
+  border:1px solid var(--sand);
+  border-radius:8px;font:inherit;
+  background:var(--card);
+  color:var(--ink)}
+
+.place{background:var(--card);
+      border-left:5px solid var(--ochre);
+      border-radius:6px;
+      padding:.8rem 1rem;
+      margin-bottom:.7rem;
+      cursor:pointer}
+.place h3{margin:0 0 .2rem;
+         font-size:1.1rem}
+  .place p{margin:0;
+          color:var(--muted);
+          font-size:.95rem}
+.btn{background:var(--deep);
+    color:#fff;border:0;
+    border-radius:8px;
+    padding:.65rem 1rem;
+    font:600 15px system-ui;
+    cursor:pointer}
+
+.btn.alt{background:var(--ochre);color:#2a1e00}
+dl{margin:1rem 0}dt{font:600 13px system-ui;color:var(--muted)}dd{margin:0 0 .7rem}
+#map{height:calc(100vh - 230px);min-height:300px;border-radius:8px}
+.empty{text-align:center;padding:2rem 1rem}
+.sos{background:var(--card);border-radius:6px;padding:.8rem 1rem;margin-bottom:.6rem}
+.sos a{color:var(--ink);font-weight:700;font-size:1.2rem}
+.badge{display:inline-block;
+       background:var(--ochre);
+       color:#2a1e00;font:700 11px system-ui;
+       padding:.1rem .45rem;
+       border-radius:99px;margin-left:.4rem}
+.note{background:var(--card);
+             border-radius:6px;
+             padding:.6rem .8rem;
+             font:14px system-ui;
+             color:var(--muted);margin:.6rem 0}
+.lang{font:600 13px system-ui;
+     color:var(--muted)}
+.day{font:700 15px system-ui;
+     margin:1rem 0 .4rem}
+.mini{padding:.3rem;
+      border-radius:6px;
+      font:14px system-ui}
+footer{background:var(--deep);
+       color:#9bb5b0;
+       text-align:center;
+       font:12px system-ui;
+       padding:.4rem}
+footer a{color:#cfe0dc;
+         margin:0 .6rem}
+.thumb{width:100%;
+       height:150px;
+       object-fit:cover;
+       border-radius:6px;
+       margin-bottom:.5rem;
+       display:block}
+.gallery{display:flex;
+        gap:.5rem;
+        overflow-x:auto;
+        scroll-snap-type:x mandatory;
+        margin:.8rem 0}
+.gallery img{height:220px;
+             max-width:85%;
+             border-radius:8px;
+             object-fit:cover;
+             scroll-snap-align:start;
+             flex:none}
+             
+</style>
+</head>
+<body>
+<header>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">
+<h1>TripPack</h1>
+<select id="dest" aria-label="Destination" style="flex:0 1 11rem;padding:.3rem;border-radius:6px">
+</select>
+</div>
+<div id="status">Loading…</div>
+</header>
+<main id="view"></main>
+<!---<footer><a href="/admin">Admin</a> · <a href="/business">Business login</a></footer> -->
+<nav role="tablist">
+<button role="tab" data-t="places" aria-selected="true">Places</button>
+<button role="tab" data-t="map" aria-selected="false">Map</button>
+<button role="tab" data-t="trip" aria-selected="false">My trip</button>
+<button role="tab" data-t="sos" aria-selected="false">Emergency</button>
+</nav>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=s=>document.querySelector(s), view=$("#view"), status_=$("#status");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const safeUrl=u=>/^https?:\/\//i.test(u)?u:"";
+let SLUG=load("trippack:dest"), pack=null, tab="places", filter="all", q="", map=null, dests=load("trippack:dests")||[];
+let trip=(load("trippack:trip")||[]).filter(t=>typeof t==="object");   // [{id,day}]
+// ---- usage events: queued offline, sent when online ----
+function track(id,type){const e=load("trippack:ev")||[];e.push({place_id:id,type});save("trippack:ev",e);flush()}
+async function flush(){const e=load("trippack:ev")||[];if(!e.length||!navigator.onLine)return;
+  try{const r=await fetch("/api/events",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(e)});if(r.ok)save("trippack:ev",[])}catch{}}
+// ---- sync ----
+async function boot(){
+  try{dests=await (await fetch("/api/destinations",{cache:"no-store"})).json();save("trippack:dests",dests)}catch{}
+  if(!SLUG||!dests.some(d=>d.slug===SLUG))SLUG=(dests[0]||{}).slug;
+  $("#dest").innerHTML=dests.map(d=>`<option value="${esc(d.slug)}" ${d.slug===SLUG?"selected":""}>${esc(d.name)}</option>`).join("");
+  $("#dest").onchange=e=>{SLUG=e.target.value;save("trippack:dest",SLUG);sync()};
+  sync();
+}
+async function prefetchAudio(p){for(const pl of p.places){for(const u of (pl.images||[])){try{await fetch(u)}catch{}}for(const a of (pl.audio||[])){try{await fetch(a.url)}catch{}}}}
+async function sync(){
+  if(!SLUG){status_.textContent="No destinations yet. Connect once to download.";render();return}
+  pack=load("trippack:"+SLUG);
+  try{
+    const v=await (await fetch(`/api/pack/${SLUG}/version`,{cache:"no-store"})).json();
+    if(!pack||v.version>pack.version){
+      pack=await (await fetch(`/api/pack/${SLUG}`,{cache:"no-store"})).json();save("trippack:"+SLUG,pack);
+      status_.textContent=`${pack.destination.name} pack updated. Saving photos and audio…`;render();await prefetchAudio(pack);
+      status_.textContent=`${pack.destination.name} pack saved. Works offline.`;
+    }else status_.textContent=`${pack.destination.name} pack is up to date. Works offline.`;
+  }catch{status_.textContent=pack?`Offline. Using saved ${pack.destination.name} pack.`:"Offline and no pack saved yet. Connect once to download."}
+  render();flush();
+}
+function render(){
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t===tab));
+  if(map){map.remove();map=null}
+  if(!pack){view.innerHTML='<div class="empty"><h2>No pack yet</h2><p>Connect to the internet once to download the destination pack.</p></div>';return}
+  ({places:renderPlaces,map:renderMap,trip:renderTrip,sos:renderSos})[tab]();
+}
+const img=(p,c)=>`<img class="${c}" loading="lazy" alt="${esc(p.name)}" src="${esc(p.images[0])}" onerror="this.style.display='none'">`;
+const card=p=>`<div class="place" tabindex="0" data-id="${p.id}">${(p.images||[])[0]?img(p,"thumb"):""}<h3>${esc(p.name)}${p.featured?'<span class="badge">Featured</span>':""}</h3><p>${esc(p.category)}. ${esc(p.description)}</p></div>`;
+const bind=()=>document.querySelectorAll(".place").forEach(el=>{el.onclick=()=>detail(+el.dataset.id);el.onkeydown=e=>{if(e.key==="Enter")detail(+el.dataset.id)}});
+function renderPlaces(){
+  const cats=["all",...new Set(pack.places.map(p=>p.category))];
+  view.innerHTML=`<div class="row"><input id="q" placeholder="Search places" value="${esc(q)}" aria-label="Search places"><select id="f" aria-label="Category">${cats.map(c=>`<option ${c===filter?"selected":""}>${esc(c)}</option>`).join("")}</select></div><div id="list"></div>`;
+  $("#q").oninput=e=>{q=e.target.value;list()};$("#f").onchange=e=>{filter=e.target.value;list()};list();
+}
+function list(){
+  const items=pack.places.filter(p=>(filter==="all"||p.category===filter)&&(p.name+p.description).toLowerCase().includes(q.toLowerCase()));
+  $("#list").innerHTML=items.length?items.map(card).join(""):'<div class="empty">No places match. Clear the search or pick another category.</div>';bind();
+}
+function detail(id){
+  const p=pack.places.find(x=>x.id===id);if(!p)return;track(id,"view");const inTrip=trip.find(t=>t.id===id), site=safeUrl(p.website);
+  view.innerHTML=`<button class="btn" id="back">Back</button><h2>${esc(p.name)}${p.featured?'<span class="badge">Featured</span>':""}</h2>${(p.images||[]).length?`<div class="gallery">${p.images.map(u=>`<img loading="lazy" alt="${esc(p.name)}" src="${esc(u)}" onerror="this.style.display='none'">`).join("")}</div>`:""}<p>${esc(p.description)}</p>
+  <dl><dt>Hours</dt><dd>${esc(p.hours||"Not listed")}</dd><dt>Fee</dt><dd>${esc(p.fee||"Not listed")}</dd><dt>Tips</dt><dd>${esc(p.tips||"None yet")}</dd></dl>
+  ${(p.audio||[]).map(a=>`<div class="lang">Audio guide: ${esc(a.lang)}</div><audio controls preload="none" src="${esc(a.url)}" style="width:100%;margin-bottom:.6rem"></audio>`).join("")}
+  ${p.category==="lodging"||site?`<div class="note">${site?"Bookings and prices are handled on the owner's own website.":"No website listed yet."}</div>`:""}
+  <p style="display:flex;flex-wrap:wrap;gap:.5rem"><button class="btn alt" id="tg">${inTrip?"Remove from my trip":"Add to my trip"}</button>
+  ${site?`<a class="btn" id="web" target="_blank" rel="noopener" href="${esc(site)}">${p.category==="lodging"?"Visit website to book":"Visit website"}</a>`:""}
+  ${p.phone?`<a class="btn" id="call" href="tel:${esc(p.phone)}">Call</a>`:""}
+  <a class="btn" id="dir" href="geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}">Directions</a></p>`;
+  $("#back").onclick=render;
+  $("#tg").onclick=()=>{trip=inTrip?trip.filter(t=>t.id!==id):[...trip,{id,day:1}];save("trippack:trip",trip);detail(id)};
+  [["web","website"],["call","call"],["dir","directions"]].forEach(([e,t])=>{const el=$("#"+e);if(el)el.onclick=()=>track(id,t)});
+  document.querySelectorAll("audio").forEach(a=>a.onplay=()=>track(id,"audio"));
+}
+function renderMap(){
+  view.innerHTML='<div id="map"></div><p><button class="btn" id="dl">Save this map area for offline</button> <span id="dlmsg"></span></p>';
+  if(typeof L==="undefined"){$("#map").innerHTML='<div class="empty">Map library not loaded yet. Connect once to save it.</div>';return}
+  const d=pack.destination;map=L.map("map").setView([d.lat,d.lng],d.zoom);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenStreetMap"}).addTo(map);
+  pack.places.forEach(p=>L.marker([p.lat,p.lng]).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.category)}`));
+  if(pack.places.length)map.fitBounds(pack.places.map(p=>[p.lat,p.lng]),{padding:[30,30]});
+  $("#dl").onclick=saveTiles;
+}
+async function saveTiles(){
+  const lat=pack.places.map(p=>p.lat),lng=pack.places.map(p=>p.lng),pad=.01;
+  const b={s:Math.min(...lat)-pad,n:Math.max(...lat)+pad,w:Math.min(...lng)-pad,e:Math.max(...lng)+pad};
+  const tx=(lo,z)=>Math.floor((lo+180)/360*2**z),ty=(la,z)=>Math.floor((1-Math.log(Math.tan(la*Math.PI/180)+1/Math.cos(la*Math.PI/180))/Math.PI)/2*2**z);
+  const urls=[];for(const z of [12,13,14,15])for(let x=tx(b.w,z);x<=tx(b.e,z);x++)for(let y=ty(b.n,z);y<=ty(b.s,z);y++)urls.push(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
+  const l=urls.slice(0,150);let n=0;for(const u of l){try{await fetch(u,{mode:"no-cors"})}catch{}$("#dlmsg").textContent=`Saving ${++n}/${l.length}`}
+  $("#dlmsg").textContent=`Saved ${l.length} map tiles.`;
+}
+function renderTrip(){
+  const items=trip.map(t=>({...t,p:pack.places.find(p=>p.id===t.id)})).filter(t=>t.p);
+  if(!items.length){view.innerHTML='<div class="empty"><h2>Your trip is empty</h2><p>Open a place and choose Add to my trip. Then pick a day for each stop.</p></div>';return}
+  const days=[...new Set(items.map(t=>t.day))].sort((a,b)=>a-b);
+  view.innerHTML="<h2>My trip</h2>"+days.map(d=>`<div class="day">Day ${d}</div>`+items.filter(t=>t.day===d).map(t=>`<div class="place" data-id="${t.id}" style="cursor:default"><h3>${esc(t.p.name)}</h3><p>${esc(t.p.hours||"")}</p>
+   <p style="margin-top:.5rem"><label class="lang">Day <select class="mini" data-day="${t.id}">${[1,2,3,4,5,6,7].map(n=>`<option ${n===t.day?"selected":""}>${n}</option>`).join("")}</select></label>
+   <button class="btn mini" data-open="${t.id}">Open</button> <button class="btn mini" data-rm="${t.id}">Remove</button></p></div>`).join("")).join("");
+  document.querySelectorAll("[data-day]").forEach(s=>s.onchange=()=>{trip.find(t=>t.id==s.dataset.day).day=+s.value;save("trippack:trip",trip);renderTrip()});
+  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>detail(+b.dataset.open));
+  document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{trip=trip.filter(t=>t.id!=b.dataset.rm);save("trippack:trip",trip);renderTrip()});
+}
+function renderSos(){
+  view.innerHTML="<h2>Emergency</h2>"+pack.emergency.map(e=>`<div class="sos"><div>${esc(e.label)}</div>${e.phone?`<a href="tel:${esc(e.phone)}">${esc(e.phone)}</a>`:""}<div style="color:var(--muted);font-size:.9rem">${esc(e.note)}</div></div>`).join("");
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+if("serviceWorker" in navigator){const had=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!window._rl){window._rl=1;location.reload()}});navigator.serviceWorker.register("/sw.js")}
+window.addEventListener("online",()=>{sync();flush()});boot();
+</script></body></html>

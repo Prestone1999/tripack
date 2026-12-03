@@ -1,4 +1,4 @@
-import os, sqlite3, time, uuid, hmac, hashlib, datetime
+import os, sqlite3, time, uuid, hmac, hashlib, datetime, csv, io
 from functools import wraps
 from urllib.parse import urlparse, quote
 from flask import Flask, g, jsonify, request, redirect, url_for, Response, render_template, send_from_directory, abort, session
@@ -17,7 +17,7 @@ CATS = ["attraction", "culture", "food", "lodging", "transport"]
 AUDIO_EXT = {".mp3", ".m4a", ".ogg", ".wav", ".webm"}
 EVENTS = {"view", "website", "call", "directions", "audio"}
 # Login sessions. Set SECRET_KEY (any long random text) in production; COOKIE_SECURE=1 when served over HTTPS.
-app.secret_key = os.environ.get("SECRET_KEY") or hashlib.sha256(("trippack:" + ADMIN_PASSWORD).encode()).hexdigest()
+app.secret_key = os.environ.get("298a527d58cab15c68a527350cf7d986cbea8c98c443a339295b735afc3ca4d8") or hashlib.sha256(("trippack:" + ADMIN_PASSWORD).encode()).hexdigest()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE") == "1", PERMANENT_SESSION_LIFETIME=60 * 60 * 12)
 
@@ -233,8 +233,55 @@ def stats(where="", a=()):
         SUM(e.type='directions') directions, SUM(e.type='audio') audio FROM places p LEFT JOIN events e ON e.place_id=p.id {where}
         GROUP BY p.id ORDER BY views DESC""", a)
 
-ADMIN_TABS = [("places", "Places"), ("form", "Add / edit"), ("destinations", "Destinations"), ("operators", "Operators"), ("emergency", "Emergency"), ("alerts", "Alerts"), ("settings", "Help line")]
-BIZ_TABS = [("places", "My places"), ("form", "Add / edit"), ("account", "Account")]
+# ---------- weekly report ----------
+REPORT_TZ = int(os.environ.get("REPORT_TZ_HOURS", 2)) * 3600  # weeks run Monday-Sunday in local time (Zambia is UTC+2)
+EVENT_COLS = ("view", "website", "call", "directions", "audio")
+
+def pct(cur, prev):
+    if not prev: return None if not cur else "new"
+    return round((cur - prev) * 100 / prev)
+
+def weekly_report(week, admin):
+    today = (datetime.datetime.utcnow() + datetime.timedelta(seconds=REPORT_TZ)).date()
+    try: d = datetime.date.fromisoformat(week or "")
+    except ValueError: d = today
+    start = d - datetime.timedelta(days=d.weekday())
+    def epoch(day): return int(datetime.datetime(day.year, day.month, day.day, tzinfo=datetime.timezone.utc).timestamp()) - REPORT_TZ
+    t0, t1 = epoch(start), epoch(start + datetime.timedelta(days=7)); tp = epoch(start - datetime.timedelta(days=7))
+    own, a = ("", ()) if admin else ("AND p.owner_id=?", (g.op["id"],))
+    places = {r["id"]: r["name"] for r in q("SELECT p.id, p.name FROM places p WHERE 1=1 " + own, a)}
+    cur = {k: 0 for k in EVENT_COLS}; prev = dict(cur)
+    per = {pid: dict({k: 0 for k in EVENT_COLS}, id=pid, name=n) for pid, n in places.items()}
+    days = [dict(date=start + datetime.timedelta(days=i), views=0, actions=0) for i in range(7)]
+    for e in q("SELECT e.place_id, e.type, e.ts FROM events e JOIN places p ON p.id=e.place_id WHERE e.ts>=? AND e.ts<? " + own, (tp, t1) + a):
+        t = e["type"]
+        if t not in cur: continue
+        if e["ts"] < t0: prev[t] += 1; continue
+        cur[t] += 1; per[e["place_id"]][t] += 1
+        day = days[min(6, (e["ts"] - t0) // 86400)]
+        day["views" if t == "view" else "actions"] += 1
+    rows = sorted(per.values(), key=lambda r: (-r["view"], -sum(r[k] for k in EVENT_COLS), r["name"].lower()))
+    for r in rows: r["total"] = sum(r[k] for k in EVENT_COLS)
+    biggest = max([x["views"] + x["actions"] for x in days] + [1])
+    for x in days: x["h"] = round((x["views"] + x["actions"]) * 100 / biggest)
+    totals = [dict(key=k, label=l, now=cur[k], before=prev[k], change=pct(cur[k], prev[k]))
+              for k, l in (("view", "Views"), ("website", "Website taps"), ("call", "Calls"), ("directions", "Directions"), ("audio", "Audio plays"))]
+    return dict(start=start, end=start + datetime.timedelta(days=6), prev=start - datetime.timedelta(days=7), next=start + datetime.timedelta(days=7),
+                is_current=start == today - datetime.timedelta(days=today.weekday()), totals=totals, rows=rows, days=days,
+                top=next((r for r in rows if r["view"]), None), active=sum(1 for r in rows if r["total"]), quiet=[r for r in rows if not r["total"]],
+                all=sum(cur.values()), all_prev=sum(prev.values()), all_change=pct(sum(cur.values()), sum(prev.values())))
+
+def report_csv(admin):
+    r = weekly_report(request.args.get("week"), admin)
+    out = io.StringIO(); w = csv.writer(out)
+    w.writerow(["Weekly report", r["start"].isoformat(), "to", r["end"].isoformat()])
+    w.writerow(["Place", "Views", "Website taps", "Calls", "Directions", "Audio plays", "Total"])
+    for x in r["rows"]: w.writerow([x["name"], x["view"], x["website"], x["call"], x["directions"], x["audio"], x["total"]])
+    w.writerow(["All places"] + [t["now"] for t in r["totals"]] + [r["all"]])
+    return Response(out.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename=weekly-report-{r['start'].isoformat()}.csv"})
+
+ADMIN_TABS = [("places", "Places"), ("report", "Weekly report"), ("form", "Add / edit"), ("destinations", "Destinations"), ("operators", "Operators"), ("emergency", "Emergency"), ("alerts", "Alerts"), ("settings", "Help line")]
+BIZ_TABS = [("places", "My places"), ("report", "Weekly report"), ("form", "Add / edit"), ("account", "Account")]
 
 def render(admin, p=None, msg=""):
     tabs = ADMIN_TABS if admin else BIZ_TABS
@@ -245,7 +292,7 @@ def render(admin, p=None, msg=""):
     audio = q("SELECT * FROM audio WHERE place_id=?", (p["id"],)) if p else []
     images = q("SELECT * FROM images WHERE place_id=? ORDER BY id", (p["id"],)) if p else []
     return render_template("dashboard.html", admin=admin, op=None if admin else g.op, page="admin" if admin else "business", tab=tab, tabs=tabs,
-        p=p, audio=audio, images=images, places=ps, msg=msg, cats=CATS, help=help_links(None if admin else g.op),
+        p=p, audio=audio, images=images, places=ps, msg=msg, report=weekly_report(request.args.get("week"), admin) if tab == "report" else None, cats=CATS, help=help_links(None if admin else g.op),
         dests=q("SELECT d.*, (SELECT COUNT(*) FROM places WHERE destination=d.slug) n FROM destinations d ORDER BY d.name"),
         ops=q("SELECT id,name,username FROM operators ORDER BY name") if admin else [],
         emerg=q("SELECT * FROM emergency ORDER BY destination, id") if admin else [], s_wa=setting("wa"), s_phone=setting("phone"),
@@ -266,6 +313,14 @@ def admin(): return render(True, load_place(request.args.get("edit"), True), req
 @app.route("/business")
 @need("business")
 def business(): return render(False, load_place(request.args.get("edit"), False), request.args.get("msg", ""))
+
+@app.route("/admin/report.csv")
+@need("admin")
+def report_csv_admin(): return report_csv(True)
+
+@app.route("/business/report.csv")
+@need("business")
+def report_csv_biz(): return report_csv(False)
 
 def parse_loc(f):
     try: la, lo = float(f["lat"]), float(f["lng"])
